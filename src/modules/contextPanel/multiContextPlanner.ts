@@ -1365,18 +1365,18 @@ export function resolvePaperFollowupRetrievalMaxChunks(question: string): number
   if (!normalized) return PAPER_FOLLOWUP_RETRIEVAL_MIN_CHUNKS;
 
   const requiresBroadEvidence =
-    /\\b(compare|comparison|contrast|analyse|analyze|analysis|discuss|evaluate|critique|review|comprehensive|detailed|in.depth|mechanism|methodology|limitations?|contributions?|implications?|strengths?|weaknesses?|multiple|respectively|step.by.step)\\b/i.test(
+    /\b(compare|comparison|contrast|analyse|analyze|analysis|discuss|evaluate|critique|review|comprehensive|detailed|in.depth|mechanism|methodology|limitations?|contributions?|implications?|strengths?|weaknesses?|multiple|respectively|step.by.step)\b/i.test(
       normalized,
     ) ||
     /(比较|对比|分析|讨论|评价|评估|批判|综述|全面|详细|深入|机制|方法论|研究方法|局限|贡献|影响|优缺点|分别|逐一|多方面|综合)/.test(
       normalized,
     ) ||
-    /[;；\\n]/.test(normalized) ||
+    /[;；\n]/.test(normalized) ||
     (normalized.match(/[?？]/g)?.length || 0) > 1;
 
   if (requiresBroadEvidence) return PAPER_FOLLOWUP_RETRIEVAL_MAX_CHUNKS;
 
-  const wordCount = normalized.split(/\\s+/).filter(Boolean).length;
+  const wordCount = normalized.split(/\s+/).filter(Boolean).length;
   if (normalized.length <= 80 && wordCount <= 12) {
     return PAPER_FOLLOWUP_RETRIEVAL_MIN_CHUNKS;
   }
