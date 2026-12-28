@@ -4,6 +4,7 @@
 // DOI/arXiv normalization, and literature discovery (families F21–F30 +
 // Bugs #15, #26, #33, #34, #36).
 import { test } from "node:test";
+import { applyHistoryCompression } from "../src/modules/contextPanel/conversationSummaryCache";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
@@ -602,4 +603,39 @@ test("F30 / Bug #26: normalizeDoi and normalizeArxivId are idempotent across wra
     ),
     runs(100),
   );
+});
+
+
+// PDF chats can have only a few exchanges but very large user/assistant
+// messages. Compress by estimated token volume while retaining the recent tail.
+test("large PDF-chat history compresses before the pair-count threshold", () => {
+  const shortHistory = Array.from({ length: 6 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}` },
+  ]).flat();
+  assert.equal(applyHistoryCompression(91001, shortHistory), shortHistory);
+
+  const longHistory = Array.from({ length: 6 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}: ${"evidence ".repeat(4000)}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}: ${"analysis ".repeat(1000)}` },
+  ]).flat();
+  const compressed = applyHistoryCompression(91002, longHistory);
+  assert.equal(compressed.length, 12);
+  assert.match(String(compressed[0].content), /Earlier conversation/);
+  assert.equal(compressed[2].content, longHistory[2].content);
+  assert.equal(compressed[11].content, longHistory[11].content);
+});
+
+// Ordinary short chats keep the original threshold and preserve all recent turns.
+test("short conversation history is unchanged until the original pair threshold", () => {
+  const history = Array.from({ length: 10 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}` },
+  ]).flat();
+  assert.equal(applyHistoryCompression(91003, history), history);
+  const overThreshold = [...history, { role: "user" as const, content: "Question 11" }, { role: "assistant" as const, content: "Answer 11" }];
+  const compressed = applyHistoryCompression(91004, overThreshold);
+  assert.equal(compressed.length, 12);
+  assert.equal(compressed[10].content, "Question 10");
+  assert.equal(compressed[11].content, "Answer 11");
 });
