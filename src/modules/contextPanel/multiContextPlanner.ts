@@ -1362,10 +1362,10 @@ export function requiresBroadPaperEvidence(question: string): boolean {
   const normalized = question.trim();
   if (!normalized) return false;
   return (
-    /\b(compare|comparison|contrast|analyse|analyze|analysis|discuss|evaluate|critique|review|comprehensive|detailed|in.depth|mechanism|methodology|limitations?|contributions?|implications?|strengths?|weaknesses?|multiple|respectively|step.by.step|summari[sz]e|summary|overview|explain|findings?)\b/i.test(
+    /\b(compare|comparison|contrast|analyse|analyze|analysis|discuss|evaluate|critique|review|comprehensive|detailed|in.depth|mechanism|methodology|limitations?|contributions?|implications?|strengths?|weaknesses?|multiple|respectively|step.by.step|summari[sz]e|summary|overview|explain|findings?|main idea|key idea|central idea|research question|paper about|what.*paper|purpose|aim)\b/i.test(
       normalized,
     ) ||
-    /(比较|对比|分析|讨论|评价|评估|批判|综述|全面|详细|深入|机制|方法论|研究方法|局限|贡献|影响|优缺点|分别|逐一|多方面|综合|总结|概括|梳理|解释|发现)/.test(
+    /(比较|对比|分析|讨论|评价|评估|批判|综述|全面|详细|深入|机制|方法论|研究方法|局限|贡献|影响|优缺点|分别|逐一|多方面|综合|总结|概括|梳理|解释|发现|讲什么|研究内容|核心思想|研究目的)/.test(
       normalized,
     ) ||
     /[;；\n]/.test(normalized) ||
@@ -2136,7 +2136,7 @@ export async function resolveMultiContextPlan(params: {
         fullContextTokens: cachePreferredFull.estimatedTokens,
         contextBudgetTokens: adjustedContextBudget.contextBudgetTokens,
       }) === "full" &&
-      requiresBroadPaperEvidence(params.question) &&
+      (firstPaperTurn || requiresBroadPaperEvidence(params.question)) &&
       shouldPreferCacheAwareFullContext({
         model: params.model,
         apiBase: params.apiBase,
