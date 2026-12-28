@@ -4,6 +4,11 @@
 // DOI/arXiv normalization, and literature discovery (families F21–F30 +
 // Bugs #15, #26, #33, #34, #36).
 import { test } from "node:test";
+import { applyHistoryCompression } from "../src/modules/contextPanel/conversationSummaryCache";
+import {
+  requiresBroadPaperEvidence,
+  resolvePaperFollowupRetrievalMaxChunks,
+} from "../src/modules/contextPanel/multiContextPlanner";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
@@ -76,6 +81,42 @@ import {
   MAX_DISCOVERY_COUNT,
   parseDiscoveryCount,
 } from "../src/agent/services/literatureDiscovery";
+
+
+test("paper follow-up context budget scales with question scope", () => {
+  assert.equal(
+    resolvePaperFollowupRetrievalMaxChunks("What year was it published?"),
+    2,
+  );
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("Who participated?"), 2);
+  assert.equal(
+    resolvePaperFollowupRetrievalMaxChunks(
+      "Can you provide the specific experimental setup and sample characteristics reported in the methods section?",
+    ),
+    3,
+  );
+  assert.equal(
+    resolvePaperFollowupRetrievalMaxChunks("Compare the methods and limitations"),
+    5,
+  );
+  assert.equal(
+    resolvePaperFollowupRetrievalMaxChunks("请比较这几种研究方法并分析局限性"),
+    5,
+  );
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks(""), 2);
+});
+
+test("broad paper questions preserve whole-paper context", () => {
+  assert.equal(requiresBroadPaperEvidence("Summarize this paper"), true);
+  assert.equal(requiresBroadPaperEvidence("What is this paper about?"), true);
+  assert.equal(
+    requiresBroadPaperEvidence("What is the overall contribution?"),
+    true,
+  );
+  assert.equal(requiresBroadPaperEvidence("请概括这篇论文的主要内容"), true);
+  assert.equal(requiresBroadPaperEvidence("What year was it published?"), false);
+  assert.equal(requiresBroadPaperEvidence("Who participated?"), false);
+});
 
 const runs = (n: number) => ({
   numRuns: Number(process.env.PROPERTY_RUNS) || n,
@@ -602,4 +643,39 @@ test("F30 / Bug #26: normalizeDoi and normalizeArxivId are idempotent across wra
     ),
     runs(100),
   );
+});
+
+
+// PDF chats can have only a few exchanges but very large user/assistant
+// messages. Compress by estimated token volume while retaining the recent tail.
+test("large PDF-chat history compresses before the pair-count threshold", () => {
+  const shortHistory = Array.from({ length: 6 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}` },
+  ]).flat();
+  assert.equal(applyHistoryCompression(91001, shortHistory), shortHistory);
+
+  const longHistory = Array.from({ length: 6 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}: ${"evidence ".repeat(4000)}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}: ${"analysis ".repeat(1000)}` },
+  ]).flat();
+  const compressed = applyHistoryCompression(91002, longHistory);
+  assert.equal(compressed.length, 12);
+  assert.match(String(compressed[0].content), /Earlier conversation/);
+  assert.equal(compressed[2].content, longHistory[2].content);
+  assert.equal(compressed[11].content, longHistory[11].content);
+});
+
+// Ordinary short chats keep the original threshold and preserve all recent turns.
+test("short conversation history is unchanged until the original pair threshold", () => {
+  const history = Array.from({ length: 10 }, (_, index) => [
+    { role: "user" as const, content: `Question ${index + 1}` },
+    { role: "assistant" as const, content: `Answer ${index + 1}` },
+  ]).flat();
+  assert.equal(applyHistoryCompression(91003, history), history);
+  const overThreshold = [...history, { role: "user" as const, content: "Question 11" }, { role: "assistant" as const, content: "Answer 11" }];
+  const compressed = applyHistoryCompression(91004, overThreshold);
+  assert.equal(compressed.length, 12);
+  assert.equal(compressed[10].content, "Question 10");
+  assert.equal(compressed[11].content, "Answer 11");
 });

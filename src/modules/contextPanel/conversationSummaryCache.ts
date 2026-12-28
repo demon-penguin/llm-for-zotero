@@ -3,7 +3,7 @@
  *
  * Strategy
  * --------
- * When a conversation's LLM history grows past SUMMARY_TRIGGER_PAIRS Q&A pairs,
+ * When a conversation's LLM history grows past SUMMARY_TRIGGER_PAIRS Q&A pairs, or a PDF-chat transcript exceeds SUMMARY_TRIGGER_TOKENS,
  * the oldest messages are compressed into a "Previous conversation" block:
  *
  *  1. Immediate rule-based compression is applied synchronously so no request
@@ -29,10 +29,13 @@ import {
 } from "../../utils/utilityLLM";
 import type { ModelProfileOverride } from "../../modelCapabilities";
 import { sanitizeText } from "../../utils/textSanitization";
+import { estimateContextMessagesTokens } from "../../utils/modelInputCap";
 
 // --- tunables ---
 /** Start compressing once the history has this many Q&A pairs. */
 export const SUMMARY_TRIGGER_PAIRS = 10;
+/** Also catch unusually large PDF-chat transcripts before ten exchanges. */
+export const SUMMARY_TRIGGER_TOKENS = 8_000;
 /** Keep this many recent pairs verbatim after compression. */
 export const SUMMARY_RETAIN_PAIRS = 5;
 /**
@@ -154,6 +157,22 @@ function summaryAttemptsExhausted(key: number, configKey: string): boolean {
 
 // --- public API ---
 
+/**
+ * Pair count protects ordinary chats; estimated tokens catch a few unusually
+ * verbose PDF exchanges. Keep the recent tail intact and require older turns.
+ */
+function shouldCompressHistory(messages: ChatMessage[]): boolean {
+  const totalPairs = Math.floor(messages.length / 2);
+  if (totalPairs <= SUMMARY_RETAIN_PAIRS) return false;
+  if (totalPairs > SUMMARY_TRIGGER_PAIRS) return true;
+  return estimateContextMessagesTokens(
+    messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+    })),
+  ) >= SUMMARY_TRIGGER_TOKENS;
+}
+
 export function clearConversationSummary(conversationKey: number): void {
   summaryCache.delete(Math.floor(conversationKey));
   pendingSummaries.delete(Math.floor(conversationKey));
@@ -171,8 +190,7 @@ export function applyHistoryCompression(
   conversationKey: number,
   messages: ChatMessage[],
 ): ChatMessage[] {
-  const totalPairs = Math.floor(messages.length / 2);
-  if (totalPairs <= SUMMARY_TRIGGER_PAIRS) return messages;
+  if (!shouldCompressHistory(messages)) return messages;
 
   const retainCount = SUMMARY_RETAIN_PAIRS * 2;
   const splitAt = messages.length - retainCount;
@@ -210,8 +228,7 @@ export function scheduleLLMSummary(
   llmConfig: LLMConfig,
 ): void {
   const key = Math.floor(conversationKey);
-  const totalPairs = Math.floor(messages.length / 2);
-  if (totalPairs <= SUMMARY_TRIGGER_PAIRS) return;
+  if (!shouldCompressHistory(messages)) return;
   if (pendingSummaries.has(key)) return;
 
   const retainCount = SUMMARY_RETAIN_PAIRS * 2;
