@@ -5,6 +5,10 @@
 // Bugs #15, #26, #33, #34, #36).
 import { test } from "node:test";
 import { applyHistoryCompression } from "../src/modules/contextPanel/conversationSummaryCache";
+import {
+  requiresBroadPaperEvidence,
+  resolvePaperFollowupRetrievalMaxChunks,
+} from "../src/modules/contextPanel/multiContextPlanner";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
@@ -77,6 +81,24 @@ import {
   MAX_DISCOVERY_COUNT,
   parseDiscoveryCount,
 } from "../src/agent/services/literatureDiscovery";
+
+
+test("paper follow-up context budget scales with question scope", () => {
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("What year was it published?"), 2);
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("Who participated?"), 2);
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("Explain the main finding in this paper"), 3);
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("Compare the methods and limitations"), 5);
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks("请比较这几种研究方法并分析局限性"), 5);
+  assert.equal(resolvePaperFollowupRetrievalMaxChunks(""), 2);
+});
+
+test("broad paper questions preserve whole-paper context", () => {
+  assert.equal(requiresBroadPaperEvidence("Summarize this paper"), true);
+  assert.equal(requiresBroadPaperEvidence("What is the overall contribution?"), true);
+  assert.equal(requiresBroadPaperEvidence("请概括这篇论文的主要内容"), true);
+  assert.equal(requiresBroadPaperEvidence("What year was it published?"), false);
+  assert.equal(requiresBroadPaperEvidence("Who participated?"), false);
+});
 
 const runs = (n: number) => ({
   numRuns: Number(process.env.PROPERTY_RUNS) || n,
