@@ -3,7 +3,7 @@
  *
  * Strategy
  * --------
- * When a conversation's LLM history grows past SUMMARY_TRIGGER_PAIRS Q&A pairs,
+ * When a conversation's LLM history grows past SUMMARY_TRIGGER_PAIRS Q&A pairs, or a PDF-chat transcript exceeds SUMMARY_TRIGGER_TOKENS,
  * the oldest messages are compressed into a "Previous conversation" block:
  *
  *  1. Immediate rule-based compression is applied synchronously so no request
