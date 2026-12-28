@@ -89,7 +89,12 @@ test("paper follow-up context budget scales with question scope", () => {
     2,
   );
   assert.equal(resolvePaperFollowupRetrievalMaxChunks("Who participated?"), 2);
-  assert.equal(resolvePaperFollowupRetrievalMaxChunks("Can you provide the specific experimental setup and sample characteristics reported in the methods section?"), 3);
+  assert.equal(
+    resolvePaperFollowupRetrievalMaxChunks(
+      "Can you provide the specific experimental setup and sample characteristics reported in the methods section?",
+    ),
+    3,
+  );
   assert.equal(
     resolvePaperFollowupRetrievalMaxChunks("Compare the methods and limitations"),
     5,
@@ -103,6 +108,7 @@ test("paper follow-up context budget scales with question scope", () => {
 
 test("broad paper questions preserve whole-paper context", () => {
   assert.equal(requiresBroadPaperEvidence("Summarize this paper"), true);
+  assert.equal(requiresBroadPaperEvidence("What is this paper about?"), true);
   assert.equal(
     requiresBroadPaperEvidence("What is the overall contribution?"),
     true,
